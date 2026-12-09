@@ -289,10 +289,29 @@ if validar:
         "analise_ia": None,
         "erro_ia": None,
     }
-    if resultado.linhas:
+    if pedido.itens:
         with st.spinner("A IA está explicando as pendências e resumindo o pedido..."):
             try:
-                itens_ia = [{k: v for k, v in l.items() if k != "subtotal"} for l in registro["linhas"]]
+                # Envia todos os itens (inclusive os com bloqueio), numerados como nas regras,
+                # para a IA saber a que produto cada pendência se refere.
+                calculadas = {l["item"]: l for l in registro["linhas"]}
+                preenchidos = [i for i in pedido.itens if (i.codigo or "").strip() or i.quantidade not in (None, "")]
+                itens_ia = []
+                for posicao, i in enumerate(preenchidos, start=1):
+                    linha = calculadas.get(posicao, {})
+                    itens_ia.append(
+                        {
+                            "item": posicao,
+                            "texto_original": i.texto_original,
+                            "codigo": i.codigo or "(nenhum produto selecionado)",
+                            "descricao": linha.get("descricao"),
+                            "quantidade": i.quantidade,
+                            "unidade": i.unidade,
+                            "preco_unitario": linha.get("preco_unitario", i.preco_unitario),
+                            "desconto_pct": i.desconto_pct,
+                            "total": linha.get("total", "não calculado (item com bloqueio)"),
+                        }
+                    )
                 analise = analisar_pedido(
                     itens_ia,
                     {"subtotal": registro["subtotal"], "desconto": registro["desconto"], "total": registro["total"]},
@@ -305,7 +324,7 @@ if validar:
                 registro["erro_ia"] = str(erro)
                 registro["erro_ia_detalhe"] = getattr(erro, "detalhe", "")
     else:
-        registro["erro_ia"] = "não há itens válidos para analisar."
+        registro["erro_ia"] = "não há itens para analisar."
     registro["assinatura"] = assinatura(cliente, data_pedido, observacoes, completo)
     st.session_state.resultado = registro
     st.rerun()
