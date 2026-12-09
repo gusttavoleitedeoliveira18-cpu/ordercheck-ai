@@ -1,0 +1,9 @@
+# Segredos: a chave do Gemini nunca vai para o repositório
+.streamlit/secrets.toml
+.env
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

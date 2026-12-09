@@ -1,0 +1,22 @@
+codigo,descricao,unidade,preco_referencia,ativo
+RV001,Porcelanato Polido Bege Marfim 60x60,m²,89.90,True
+RV002,Porcelanato Acetinado Cinza Urbano 60x60,m²,79.90,True
+RV003,Porcelanato Amadeirado Carvalho 20x120,m²,119.90,True
+RV004,Cerâmica Piso Bege Rústico 45x45,m²,34.90,True
+RV005,Cerâmica Parede Branca Brilhante 32x57,m²,29.90,True
+RV006,Revestimento Metro White 10x20,m²,64.90,True
+RV007,Porcelanato Marmorizado Calacata 80x80,m²,159.90,True
+RV008,Porcelanato Branco Acetinado 60x60,m²,84.90,True
+RV009,Porcelanato Externo Antiderrapante Grafite 60x60,m²,99.90,True
+RV010,Pastilha de Vidro Azul Piscina 30x30,cx,48.50,True
+RV011,Rodapé Porcelanato Branco 10x60,pç,12.90,True
+RV012,Cerâmica Piso Cinza Liso 45x45,m²,32.90,False
+AR001,Argamassa ACII Cinza 20kg,sc,24.90,True
+AR002,Argamassa ACIII Cinza 20kg,sc,39.90,True
+AR003,Argamassa ACIII Branca 20kg,sc,44.90,True
+RJ001,Rejunte Flexível Cinza Platina 1kg,cx,14.90,True
+RJ002,Rejunte Flexível Cinza Grafite 1kg,cx,14.90,True
+RJ003,Rejunte Flexível Branco 1kg,cx,13.90,True
+RJ004,Rejunte Epóxi Branco 1kg,cx,69.90,True
+AC001,Nivelador de Piso (pacote 100 un),pct,29.90,True
+AC002,Espaçador 2mm (pacote 100 un),pct,6.90,True
