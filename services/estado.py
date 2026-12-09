@@ -52,14 +52,15 @@ def modelo_ia() -> str:
 
 
 def barra_lateral() -> None:
+    from services.ui import selo
+
     with st.sidebar:
-        st.markdown("**OrderCheck AI**")
-        if chave_api():
-            st.success("IA conectada", icon="✅")
-        else:
-            st.warning(
-                "IA indisponível: chave do Gemini não configurada. As validações por regras continuam funcionando.",
-                icon="⚠️",
-            )
-        st.caption(AVISO_IA)
-        st.caption(AVISO_DADOS)
+        status = selo("IA conectada", "ok") if chave_api() else selo("IA indisponível", "warn")
+        st.markdown(f"<div style='margin:.2rem 0 .6rem 0'>{status}</div>", unsafe_allow_html=True)
+        if not chave_api():
+            st.caption("Chave do Gemini não configurada. As validações por regras continuam funcionando.")
+        st.markdown(
+            "<div class='oc-side-note'>A IA sugere; a pessoa decide. Use apenas dados fictícios — "
+            "no plano gratuito do Gemini, o texto enviado pode ser usado pelo Google.</div>",
+            unsafe_allow_html=True,
+        )

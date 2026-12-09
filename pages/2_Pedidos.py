@@ -18,14 +18,22 @@ import streamlit as st
 
 from services.report import brl, pedidos_csv, relatorio_markdown
 
-st.title("Pedidos da sessão")
-st.caption("Os pedidos ficam guardados apenas nesta sessão do navegador. Exporte a planilha ou os relatórios para guardá-los.")
+from services.ui import cabecalho, rodape, selo
+
+cabecalho(
+    "Pedidos conferidos",
+    "Acompanhe as decisões desta sessão, filtre por status e exporte a planilha ou o relatório de cada pedido.",
+    rotulo="Painel",
+)
 
 pedidos: list[dict] = st.session_state.pedidos
 
 if not pedidos:
-    st.info("Nenhum pedido registrado ainda.", icon="📭")
-    st.page_link("pages/1_Novo_pedido.py", label="Registrar um novo pedido", icon="📝")
+    with st.container(border=True):
+        st.markdown("**Nenhum pedido conferido ainda.**")
+        st.caption("Os pedidos aprovados ou rejeitados aparecem aqui. Eles ficam guardados apenas nesta sessão do navegador.")
+        st.page_link("pages/1_Novo_pedido.py", label="Conferir um novo pedido", icon=":material/add:")
+    rodape()
     st.stop()
 
 aprovados = [p for p in pedidos if p["status"] == "Aprovado"]
@@ -36,53 +44,71 @@ m2.metric("Aprovados", len(aprovados))
 m3.metric("Rejeitados", len(rejeitados))
 m4.metric("Valor aprovado", brl(sum(p["total"] for p in aprovados)))
 
-f1, f2 = st.columns([2, 1], vertical_alignment="bottom")
-with f1:
-    filtro = st.multiselect("Filtrar por status", ["Aprovado", "Rejeitado"], default=["Aprovado", "Rejeitado"])
-filtrados = [p for p in pedidos if p["status"] in filtro]
-with f2:
-    st.download_button(
-        "Exportar pedidos filtrados (.csv)",
-        data=pedidos_csv(filtrados),
-        file_name="ordercheck_pedidos.csv",
-        mime="text/csv",
-        disabled=not filtrados,
-        width="stretch",
-    )
+st.write("")
+with st.container(border=True):
+    f1, f2 = st.columns([2, 1], vertical_alignment="bottom")
+    with f1:
+        filtro = st.segmented_control(
+            "Status", ["Aprovado", "Rejeitado"], selection_mode="multi", default=["Aprovado", "Rejeitado"]
+        )
+    filtrados = [p for p in pedidos if p["status"] in (filtro or [])]
+    with f2:
+        st.download_button(
+            "Exportar planilha (.csv)",
+            data=pedidos_csv(filtrados),
+            file_name="ordercheck_pedidos.csv",
+            mime="text/csv",
+            disabled=not filtrados,
+            width="stretch",
+            icon=":material/download:",
+        )
 
-ICONE = {"Aprovado": "✅ Aprovado", "Rejeitado": "❌ Rejeitado"}
-st.dataframe(
-    pd.DataFrame(
-        [
-            {
-                "Pedido": p["id"],
-                "Cliente": p["cliente"] or "—",
-                "Data": p["data"],
-                "Itens": len(p["linhas"]),
-                "Total": brl(p["total"]),
-                "Regras": p["situacao_regras"],
-                "Pendências": len(p["ocorrencias"]),
-                "Status": ICONE.get(p["status"], p["status"]),
-                "Decidido em": p["decidido_em"],
-            }
-            for p in reversed(filtrados)
-        ]
-    ),
-    hide_index=True,
-    width="stretch",
-)
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {
+                    "Pedido": p["id"],
+                    "Cliente": p["cliente"] or "—",
+                    "Data": p["data"],
+                    "Itens": len(p["linhas"]),
+                    "Total": p["total"],
+                    "Regras": p["situacao_regras"],
+                    "Pendências": len(p["ocorrencias"]),
+                    "Status": p["status"],
+                    "Decidido em": p["decidido_em"],
+                }
+                for p in reversed(filtrados)
+            ],
+            columns=["Pedido", "Cliente", "Data", "Itens", "Total", "Regras", "Pendências", "Status", "Decidido em"],
+        ),
+        hide_index=True,
+        width="stretch",
+        column_config={"Total": st.column_config.NumberColumn("Total", format="R$ %.2f")},
+    )
 
 if filtrados:
-    st.subheader("Detalhes")
-    ids = [p["id"] for p in reversed(filtrados)]
-    escolhido = st.selectbox("Pedido", ids)
-    pedido = next(p for p in pedidos if p["id"] == escolhido)
-    relatorio = relatorio_markdown(pedido)
-    st.download_button(
-        f"Baixar relatório do {escolhido} (.md)",
-        data=relatorio,
-        file_name=f"relatorio_{escolhido}.md",
-        mime="text/markdown",
-    )
+    st.write("")
     with st.container(border=True):
-        st.markdown(relatorio)
+        ids = [p["id"] for p in reversed(filtrados)]
+        c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
+        escolhido = c1.selectbox("Detalhes do pedido", ids)
+        pedido = next(p for p in pedidos if p["id"] == escolhido)
+        relatorio = relatorio_markdown(pedido)
+        c2.download_button(
+            "Baixar relatório",
+            data=relatorio,
+            file_name=f"relatorio_{escolhido}.md",
+            mime="text/markdown",
+            width="stretch",
+            icon=":material/description:",
+        )
+        tipo = "ok" if pedido["status"] == "Aprovado" else "err"
+        st.markdown(
+            f"<div style='margin:.4rem 0 .2rem 0'>{selo(pedido['status'], tipo)} &nbsp;"
+            f"<b>{pedido['id']}</b> · {pedido['cliente'] or '—'} · {brl(pedido['total'])}</div>",
+            unsafe_allow_html=True,
+        )
+        with st.expander("Ver relatório completo", expanded=False):
+            st.markdown(relatorio)
+
+rodape()

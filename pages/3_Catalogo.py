@@ -17,12 +17,21 @@ import pandas as pd
 import streamlit as st
 
 from services.estado import carregar_catalogo_padrao
+from services.ui import cabecalho, rodape
 
-st.title("Catálogo de produtos")
-st.caption(
-    "Catálogo fictício de demonstração. As alterações valem apenas para esta sessão; "
-    "baixe o CSV se quiser guardá-las."
+cabecalho(
+    "Catálogo de produtos",
+    "Produtos de referência usados pela IA e pelas regras. Catálogo fictício: as alterações valem só para esta "
+    "sessão — baixe o CSV para guardá-las.",
+    rotulo="Catálogo",
 )
+
+_cat = st.session_state.catalogo
+k1, k2, k3 = st.columns(3)
+k1.metric("Produtos", len(_cat))
+k2.metric("Ativos", int(_cat["ativo"].sum()))
+k3.metric("Inativos", int((~_cat["ativo"].astype(bool)).sum()))
+st.write("")
 
 st.session_state.setdefault("catalogo_versao", 0)
 
@@ -60,9 +69,9 @@ def problemas(tabela: pd.DataFrame) -> list[str]:
     return erros
 
 
-c1, c2, c3 = st.columns(3)
+c1, c2, c3, _ = st.columns([1, 1.2, 1, 0.8])
 with c1:
-    if st.button("Salvar alterações", type="primary", width="stretch"):
+    if st.button("Salvar alterações", type="primary", width="stretch", icon=":material/save:"):
         erros = problemas(editado)
         if erros:
             for e in erros:
@@ -73,20 +82,21 @@ with c1:
             novo["ativo"] = novo["ativo"].fillna(True).astype(bool)
             st.session_state.catalogo = novo.reset_index(drop=True)
             st.session_state.catalogo_versao += 1
-            st.toast("Catálogo atualizado para esta sessão.", icon="✅")
+            st.toast("Catálogo atualizado para esta sessão.", icon=":material/task_alt:")
             st.rerun()
 with c2:
-    if st.button("Restaurar catálogo original", width="stretch"):
+    if st.button("Restaurar original", width="stretch", icon=":material/restart_alt:"):
         st.session_state.catalogo = carregar_catalogo_padrao()
         st.session_state.catalogo_versao += 1
         st.rerun()
 with c3:
     st.download_button(
-        "Baixar catálogo (.csv)",
+        "Baixar CSV",
         data=st.session_state.catalogo.to_csv(index=False).encode("utf-8-sig"),
         file_name="catalogo.csv",
         mime="text/csv",
         width="stretch",
+        icon=":material/download:",
     )
 
-st.caption(f"{len(st.session_state.catalogo)} produtos · {int(st.session_state.catalogo['ativo'].sum())} ativos")
+rodape()

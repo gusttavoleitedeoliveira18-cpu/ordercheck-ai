@@ -80,7 +80,9 @@ ordercheck-ai/
 │   ├── ai_service.py       # chamadas ao Gemini e validação do JSON
 │   ├── validator.py        # cálculos e regras R1–R7
 │   ├── report.py           # relatório .md e planilha .csv
-│   └── estado.py           # sessão, secrets e barra lateral
+│   ├── estado.py           # sessão, secrets e barra lateral
+│   └── ui.py               # identidade visual (estilos, etapas, selos)
+├── assets/                 # logo e ícone
 ├── data/catalogo.csv       # catálogo fictício
 ├── tests/
 ├── requirements.txt
