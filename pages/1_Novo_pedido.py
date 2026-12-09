@@ -1,6 +1,18 @@
 """Novo pedido: texto livre ou formulário, extração por IA, validação, análise e decisão humana."""
 
-from __future__ import annotations
+import sys
+from pathlib import Path
+
+# Garante que a pasta do projeto esteja no caminho de importação,
+# mesmo que a página seja aberta diretamente (ex.: no Streamlit Cloud).
+_RAIZ = str(Path(__file__).resolve().parent.parent)
+if _RAIZ not in sys.path:
+    sys.path.insert(0, _RAIZ)
+
+from services.estado import iniciar_sessao  # noqa: E402
+
+iniciar_sessao()
+
 
 import json
 from datetime import date, datetime
