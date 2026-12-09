@@ -162,6 +162,9 @@ if st.button("Extrair itens com IA", type="primary", disabled=not (texto or "").
             extracao = extrair_itens(texto, catalogo, chave_api(), modelo_ia())
         except IAIndisponivel as erro:
             st.error(f"Análise por IA indisponível: {erro} Preencha os itens manualmente no formulário abaixo.", icon="⚠️")
+            if getattr(erro, "detalhe", ""):
+                with st.expander("Detalhe técnico do erro"):
+                    st.code(erro.detalhe, language=None)
         else:
             linhas = []
             for item in extracao.itens:
@@ -300,6 +303,7 @@ if validar:
                 registro["analise_ia"] = analise.model_dump()
             except IAIndisponivel as erro:
                 registro["erro_ia"] = str(erro)
+                registro["erro_ia_detalhe"] = getattr(erro, "detalhe", "")
     else:
         registro["erro_ia"] = "não há itens válidos para analisar."
     registro["assinatura"] = assinatura(cliente, data_pedido, observacoes, completo)
@@ -379,6 +383,9 @@ if resultado:
                 f"Análise por IA pendente: {resultado.get('erro_ia')} As validações por regras acima continuam valendo.",
                 icon="⚠️",
             )
+            if resultado.get("erro_ia_detalhe"):
+                with st.expander("Detalhe técnico do erro"):
+                    st.code(resultado["erro_ia_detalhe"], language=None)
 
     st.download_button(
         "Baixar relatório desta análise (.md)",

@@ -66,3 +66,24 @@ def test_falha_da_api_vira_aviso(monkeypatch):
     cliente = ClienteFalso(RuntimeError("400 API key not valid"), RuntimeError("400 API key not valid"))
     with pytest.raises(IAIndisponivel, match="chave"):
         analisar_pedido([], {}, [], api_key=None, cliente=cliente)
+
+
+def test_modelo_inexistente_tenta_reserva():
+    ok = '{"itens": [], "informacoes_ausentes": [], "resumo": "ok"}'
+    cliente = ClienteFalso(RuntimeError("404 NOT_FOUND models/x is not found"), ok)
+    extracao = extrair_itens("texto", CATALOGO, api_key=None, modelo="x", cliente=cliente)
+    assert extracao.resumo == "ok"
+
+
+def test_esquema_recusado_pede_json_pelo_prompt():
+    ok = '```json\n{"itens": [], "informacoes_ausentes": [], "resumo": "ok"}\n```'
+    cliente = ClienteFalso(RuntimeError("400 INVALID_ARGUMENT response_schema"), ok)
+    assert extrair_itens("texto", CATALOGO, api_key=None, cliente=cliente).resumo == "ok"
+
+
+def test_erro_traz_detalhe(monkeypatch):
+    monkeypatch.setattr("services.ai_service.time.sleep", lambda s: None)
+    cliente = ClienteFalso(*[RuntimeError("500 INTERNAL falha x")] * 10)
+    with pytest.raises(IAIndisponivel) as info:
+        extrair_itens("texto", CATALOGO, api_key=None, cliente=cliente)
+    assert "falha x" in info.value.detalhe

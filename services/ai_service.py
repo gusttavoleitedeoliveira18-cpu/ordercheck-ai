@@ -8,6 +8,7 @@ funcionário; quem calcula e valida são as regras do validator.py.
 from __future__ import annotations
 
 import json
+import sys
 import time
 from typing import Literal
 
@@ -21,6 +22,10 @@ TENTATIVAS = 2
 
 class IAIndisponivel(Exception):
     """A análise por IA não pôde ser concluída (sem chave, falha de rede, JSON inválido...)."""
+
+    def __init__(self, mensagem: str, detalhe: str = ""):
+        super().__init__(mensagem)
+        self.detalhe = detalhe
 
 
 # ---------- Formatos de resposta esperados (validados pelo sistema) ----------
@@ -108,6 +113,22 @@ def _cliente_gemini(api_key: str):
     return genai.Client(api_key=api_key)
 
 
+MODELOS_RESERVA = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"]
+
+
+def _modelos(modelo: str) -> list[str]:
+    """Modelo configurado primeiro; os de reserva só são usados se ele não existir."""
+    return [modelo] + [m for m in MODELOS_RESERVA if m != modelo]
+
+
+def _erro_de_modelo(texto: str) -> bool:
+    return "404" in texto or "NOT_FOUND" in texto or "not found" in texto.lower()
+
+
+def _erro_de_esquema(texto: str) -> bool:
+    return "400" in texto and ("schema" in texto.lower() or "INVALID_ARGUMENT" in texto)
+
+
 def _gerar_json(prompt: str, esquema: type[BaseModel], api_key: str | None, modelo: str, cliente=None) -> BaseModel:
     """Chama o Gemini pedindo JSON e valida a resposta; tenta de novo se vier inválida."""
     if not api_key and cliente is None:
@@ -116,24 +137,58 @@ def _gerar_json(prompt: str, esquema: type[BaseModel], api_key: str | None, mode
     from google.genai import types
 
     cliente = cliente or _cliente_gemini(api_key)
-    config = types.GenerateContentConfig(
-        temperature=TEMPERATURA,
-        response_mime_type="application/json",
-        response_schema=esquema,
+    instrucao_json = (
+        "\n\nResponda somente com um objeto JSON válido neste formato (JSON Schema):\n"
+        + json.dumps(esquema.model_json_schema(), ensure_ascii=False)
     )
 
+    def configuracao(com_esquema: bool):
+        if com_esquema:
+            return types.GenerateContentConfig(
+                temperature=TEMPERATURA, response_mime_type="application/json", response_schema=esquema
+            )
+        return types.GenerateContentConfig(temperature=TEMPERATURA, response_mime_type="application/json")
+
+    candidatos = _modelos(modelo)
+    indice_modelo = 0
+    com_esquema = True
     ultimo_erro: Exception | None = None
-    for tentativa in range(TENTATIVAS):
+    tentativas_restantes = TENTATIVAS + len(candidatos) + 1
+
+    while tentativas_restantes > 0 and indice_modelo < len(candidatos):
+        tentativas_restantes -= 1
+        atual = candidatos[indice_modelo]
         try:
-            resposta = cliente.models.generate_content(model=modelo, contents=prompt, config=config)
-            return esquema.model_validate_json(resposta.text or "")
+            resposta = cliente.models.generate_content(
+                model=atual,
+                contents=prompt if com_esquema else prompt + instrucao_json,
+                config=configuracao(com_esquema),
+            )
+            return esquema.model_validate_json(_limpar_json(resposta.text or ""))
         except (ValidationError, json.JSONDecodeError, ValueError) as erro:
             ultimo_erro = erro  # JSON inválido: tenta novamente
         except Exception as erro:  # noqa: BLE001 - falha de rede, chave inválida, cota...
             ultimo_erro = erro
-            if tentativa + 1 < TENTATIVAS:
+            texto = str(erro)
+            print(f"[OrderCheck AI] Erro do Gemini ({atual}): {texto}", file=sys.stderr)
+            if _erro_de_modelo(texto):
+                indice_modelo += 1  # modelo não existe mais: tenta o próximo
+            elif _erro_de_esquema(texto) and com_esquema:
+                com_esquema = False  # esquema recusado: pede JSON pelo texto do prompt
+            elif "API key" in texto or "API_KEY" in texto or "PERMISSION_DENIED" in texto:
+                break  # chave inválida: não adianta repetir
+            else:
                 time.sleep(1.5)
-    raise IAIndisponivel(_mensagem_erro(ultimo_erro))
+    raise IAIndisponivel(_mensagem_erro(ultimo_erro), detalhe=str(ultimo_erro or "")[:600])
+
+
+def _limpar_json(texto: str) -> str:
+    """Remove cercas de código (```json ... ```) que alguns modelos incluem."""
+    texto = texto.strip()
+    if texto.startswith("```"):
+        texto = texto.split("\n", 1)[1] if "\n" in texto else ""
+        texto = texto.rsplit("```", 1)[0]
+    return texto.strip()
 
 
 def _mensagem_erro(erro: Exception | None) -> str:
@@ -142,6 +197,8 @@ def _mensagem_erro(erro: Exception | None) -> str:
         return "A chave da API do Gemini foi recusada. Verifique o valor configurado nos secrets."
     if "429" in texto or "RESOURCE_EXHAUSTED" in texto:
         return "Limite de uso do plano gratuito do Gemini atingido. Aguarde alguns instantes e tente novamente."
+    if _erro_de_modelo(texto):
+        return "O modelo do Gemini configurado não foi encontrado. Ajuste GEMINI_MODEL nos secrets."
     if isinstance(erro, (ValidationError, json.JSONDecodeError, ValueError)):
         return "A IA devolveu uma resposta fora do formato esperado."
     return "Não foi possível falar com a API do Gemini no momento."
