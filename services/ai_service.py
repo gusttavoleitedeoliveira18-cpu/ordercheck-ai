@@ -8,6 +8,7 @@ funcionário; quem calcula e valida são as regras do validator.py.
 from __future__ import annotations
 
 import json
+import re
 import sys
 import time
 from typing import Literal
@@ -131,6 +132,7 @@ def _erro_de_esquema(texto: str) -> bool:
 
 def _gerar_json(prompt: str, esquema: type[BaseModel], api_key: str | None, modelo: str, cliente=None) -> BaseModel:
     """Chama o Gemini pedindo JSON e valida a resposta; tenta de novo se vier inválida."""
+    global _modelo_descoberto
     if not api_key and cliente is None:
         raise IAIndisponivel("Chave da API do Gemini não configurada.")
 
@@ -150,10 +152,12 @@ def _gerar_json(prompt: str, esquema: type[BaseModel], api_key: str | None, mode
         return types.GenerateContentConfig(temperature=TEMPERATURA, response_mime_type="application/json")
 
     candidatos = _modelos(modelo)
+    if _modelo_descoberto and _modelo_descoberto != modelo:
+        candidatos.insert(0, _modelo_descoberto)
     indice_modelo = 0
     com_esquema = True
     ultimo_erro: Exception | None = None
-    tentativas_restantes = TENTATIVAS + len(candidatos) + 1
+    tentativas_restantes = TENTATIVAS + len(candidatos) + 2
 
     while tentativas_restantes > 0 and indice_modelo < len(candidatos):
         tentativas_restantes -= 1
@@ -164,7 +168,10 @@ def _gerar_json(prompt: str, esquema: type[BaseModel], api_key: str | None, mode
                 contents=prompt if com_esquema else prompt + instrucao_json,
                 config=configuracao(com_esquema),
             )
-            return esquema.model_validate_json(_limpar_json(resposta.text or ""))
+            resultado = esquema.model_validate_json(_limpar_json(resposta.text or ""))
+            if atual != modelo:
+                _modelo_descoberto = atual
+            return resultado
         except (ValidationError, json.JSONDecodeError, ValueError) as erro:
             ultimo_erro = erro  # JSON inválido: tenta novamente
         except Exception as erro:  # noqa: BLE001 - falha de rede, chave inválida, cota...
@@ -173,6 +180,10 @@ def _gerar_json(prompt: str, esquema: type[BaseModel], api_key: str | None, mode
             print(f"[OrderCheck AI] Erro do Gemini ({atual}): {texto}", file=sys.stderr)
             if _erro_de_modelo(texto):
                 indice_modelo += 1  # modelo não existe mais: tenta o próximo
+                if indice_modelo == 1:
+                    descoberto = _descobrir_modelo(cliente)
+                    if descoberto and descoberto not in candidatos:
+                        candidatos.insert(1, descoberto)
             elif _erro_de_esquema(texto) and com_esquema:
                 com_esquema = False  # esquema recusado: pede JSON pelo texto do prompt
             elif "API key" in texto or "API_KEY" in texto or "PERMISSION_DENIED" in texto:
@@ -180,6 +191,42 @@ def _gerar_json(prompt: str, esquema: type[BaseModel], api_key: str | None, mode
             else:
                 time.sleep(1.5)
     raise IAIndisponivel(_mensagem_erro(ultimo_erro), detalhe=str(ultimo_erro or "")[:600])
+
+
+_EXCLUIR = ("lite", "image", "tts", "audio", "live", "embedding", "thinking", "exp", "learnlm", "robotics", "computer")
+_modelo_descoberto: str | None = None
+
+
+def _versao(nome: str) -> float:
+    achado = re.search(r"gemini-(\d+(?:\.\d+)?)", nome)
+    return float(achado.group(1)) if achado else 0.0
+
+
+def _descobrir_modelo(cliente) -> str | None:
+    """Consulta a API e escolhe o modelo Flash mais recente disponível para a chave."""
+    global _modelo_descoberto
+    if _modelo_descoberto:
+        return _modelo_descoberto
+    try:
+        modelos = list(cliente.models.list())
+    except Exception as erro:  # noqa: BLE001
+        print(f"[OrderCheck AI] Não foi possível listar os modelos: {erro}", file=sys.stderr)
+        return None
+    opcoes = []
+    for m in modelos:
+        nome = (getattr(m, "name", "") or "").removeprefix("models/")
+        acoes = getattr(m, "supported_actions", None) or []
+        if "flash" not in nome or any(x in nome for x in _EXCLUIR):
+            continue
+        if acoes and "generateContent" not in acoes:
+            continue
+        preview = "preview" in nome
+        opcoes.append((not preview, _versao(nome), "latest" not in nome, nome))
+    if not opcoes:
+        return None
+    _modelo_descoberto = max(opcoes)[3]
+    print(f"[OrderCheck AI] Modelo escolhido automaticamente: {_modelo_descoberto}", file=sys.stderr)
+    return _modelo_descoberto
 
 
 def _limpar_json(texto: str) -> str:

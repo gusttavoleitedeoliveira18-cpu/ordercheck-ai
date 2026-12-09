@@ -87,3 +87,29 @@ def test_erro_traz_detalhe(monkeypatch):
     with pytest.raises(IAIndisponivel) as info:
         extrair_itens("texto", CATALOGO, api_key=None, cliente=cliente)
     assert "falha x" in info.value.detalhe
+
+
+class _Modelo:
+    def __init__(self, name, actions=("generateContent",)):
+        self.name, self.supported_actions = name, list(actions)
+
+
+def test_descobre_modelo_disponivel(monkeypatch):
+    import services.ai_service as ai
+
+    monkeypatch.setattr(ai, "_modelo_descoberto", None)
+    ok = '{"itens": [], "informacoes_ausentes": [], "resumo": "ok"}'
+    cliente = ClienteFalso(RuntimeError("404 NOT_FOUND no longer available"), ok)
+    cliente.list = lambda: [
+        _Modelo("models/gemini-3.5-flash-lite"),
+        _Modelo("models/gemini-3.5-flash-preview-09"),
+        _Modelo("models/gemini-3.0-flash"),
+        _Modelo("models/text-embedding-004", ["embedContent"]),
+    ]
+    chamados = []
+    original = cliente.generate_content
+    cliente.generate_content = lambda **kw: (chamados.append(kw["model"]), original(**kw))[1]
+    assert extrair_itens("texto", CATALOGO, api_key=None, modelo="gemini-2.5-flash", cliente=cliente).resumo == "ok"
+    assert chamados == ["gemini-2.5-flash", "gemini-3.0-flash"]
+    assert ai._modelo_descoberto == "gemini-3.0-flash"
+    monkeypatch.setattr(ai, "_modelo_descoberto", None)
