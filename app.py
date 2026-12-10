@@ -1,14 +1,11 @@
 """OrderCheck AI — página inicial e navegação."""
 
-from pathlib import Path
-
 import streamlit as st
 
 from services.estado import barra_lateral, chave_api, iniciar_sessao
 from services.report import brl
 from services.ui import aplicar_estilo, cartao, rodape, selo
 
-st.set_page_config(page_title="OrderCheck AI", page_icon=str(Path(__file__).parent / "assets" / "icone.svg"), layout="wide")
 
 
 def inicio() -> None:

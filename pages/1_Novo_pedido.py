@@ -10,8 +10,10 @@ if _RAIZ not in sys.path:
     sys.path.insert(0, _RAIZ)
 
 from services.estado import iniciar_sessao  # noqa: E402
+from services.ui import aplicar_estilo  # noqa: E402
 
 iniciar_sessao()
+aplicar_estilo()
 
 
 import json

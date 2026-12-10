@@ -83,9 +83,10 @@ header[data-testid="stHeader"] { background: transparent; }
 
 
 def aplicar_estilo() -> None:
+    icone = PASTA_ASSETS / "icone.svg"
+    st.set_page_config(page_title="OrderCheck AI", page_icon=str(icone), layout="wide")
     st.markdown(_CSS, unsafe_allow_html=True)
     logo = PASTA_ASSETS / "logo.svg"
-    icone = PASTA_ASSETS / "icone.svg"
     if logo.exists():
         st.logo(str(logo), icon_image=str(icone) if icone.exists() else None, size="large")
 
